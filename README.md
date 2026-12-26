@@ -148,4 +148,66 @@ FUNDING_ROTATOR_LIVE_DATA=1 npm run test:live
 
 The first command exits 2 when the variable is unset. The opt-in smoke test scans BTC on all ten venues without keys and exits 1 if any venue is unavailable.
 
+## Verified live output
+
+Sample keyless runs on 2026-12-26 (UTC):
+
+```sh
+FUNDING_ROTATOR_LIVE_DATA=1 npm run test:live
+# {"available":["gateio","kucoin","coinbase","hyperliquid","kraken","htx","binance","bybit","okx","bitget"],"unavailable":[]}
+
+node dist/cli.js plan --symbol BTC --auto --side short --notional 1000 --min-apr-pickup 0 --max-payback-hours 5000
+```
+
+```json
+{
+  "action": "rotate",
+  "close": {
+    "exchange": "htx",
+    "symbol": "BTC-USDT",
+    "side": "buy",
+    "mode": "ioc",
+    "reduceOnly": true,
+    "quantity": "20",
+    "baseSize": "0.02",
+    "price": "49981.1",
+    "vwap": "49981.1",
+    "fee": "0.5997732"
+  },
+  "open": {
+    "exchange": "kucoin",
+    "symbol": "XBTUSDTM",
+    "side": "sell",
+    "mode": "ioc",
+    "reduceOnly": false,
+    "quantity": "20",
+    "baseSize": "0.02",
+    "price": "50032.7",
+    "vwap": "50032.7",
+    "fee": "0.6003924"
+  },
+  "cost": "1.2021656",
+  "notional": "999.64",
+  "aprPickupPct": "19.332007865603622",
+  "netAprPickupPct": "19.211748012056344980272898243367612340442559321356",
+  "paybackHours": "54.493890360376851715205941031396319328257568751957",
+  "unavailable": []
+}
+```
+
+Dry-run rotation (`node dist/cli.js rotate --symbol BTC --auto --side short --notional 1000 --min-apr-pickup 0 --max-payback-hours 5000 --journal rotations.jsonl`) simulated both legs (`htx` close `0.019 BTC` @ `50007`, `kucoin` open `0.019 BTC` @ `50065.1`, `outcome: "simulated"`, `dryRun: true`) with zero private API calls.
+
+## Siebly SDKs
+
+- `gateio-api`: [npm](https://www.npmjs.com/package/gateio-api) · [GitHub](https://github.com/sieblyio/gateio-api)
+- `kucoin-api`: [npm](https://www.npmjs.com/package/kucoin-api) · [GitHub](https://github.com/sieblyio/kucoin-api)
+- `coinbase-api`: [npm](https://www.npmjs.com/package/coinbase-api) · [GitHub](https://github.com/sieblyio/coinbase-api)
+- `@siebly/hyperliquid-api`: [npm](https://www.npmjs.com/package/@siebly/hyperliquid-api) · [GitHub](https://github.com/sieblyio/hyperliquid-api)
+- `@siebly/kraken-api`: [npm](https://www.npmjs.com/package/@siebly/kraken-api) · [GitHub](https://github.com/sieblyio/kraken-api)
+- `@siebly/htx-api`: [npm](https://www.npmjs.com/package/@siebly/htx-api) · [GitHub](https://github.com/sieblyio/htx-api)
+- `binance`: [npm](https://www.npmjs.com/package/binance) · [GitHub](https://github.com/sieblyio/binance)
+- `bybit-api`: [npm](https://www.npmjs.com/package/bybit-api) · [GitHub](https://github.com/sieblyio/bybit-api)
+- `okx-api`: [npm](https://www.npmjs.com/package/okx-api) · [GitHub](https://github.com/sieblyio/okx-api)
+- `bitget-api`: [npm](https://www.npmjs.com/package/bitget-api) · [GitHub](https://github.com/sieblyio/bitget-api)
+
 MIT
