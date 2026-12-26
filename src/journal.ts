@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, open, rename, unlink } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import lockfile from "proper-lockfile";
 import { check, RotatorError, exchanges } from "./model.js";
 import type { Leg } from "./plan.js";
@@ -30,6 +31,43 @@ export function validKey(key: unknown): asserts key is string {
   );
 }
 
+// A cancellation can only refer to the ID acknowledged for the same submitted leg.
+function follows(e: Event, previous?: Event): boolean {
+  switch (e.state) {
+    case "simulated":
+    case "submitting":
+      if (e.orderId !== undefined) return false;
+      if (e.leg.reduceOnly) return !previous;
+      return (
+        previous?.leg.reduceOnly === true &&
+        previous.state === (e.state === "simulated" ? "simulated" : "filled")
+      );
+  }
+  if (!previous || !isDeepStrictEqual(previous.leg, e.leg)) return false;
+  if (e.state === "unknown")
+    return previous.state === "submitting" && e.orderId === undefined;
+  if (!e.orderId) return false;
+  if (e.state === "accepted") return previous.state === "submitting";
+  if (e.orderId !== previous.orderId) return false;
+  switch (e.state) {
+    case "filled":
+    case "unconfirmed":
+      return previous.state === "accepted";
+    case "cancelling":
+      return cancellable(previous);
+    case "cancel-unknown":
+    case "cancel-requested":
+      return previous.state === "cancelling";
+    default:
+      return false;
+  }
+}
+export function cancellable(e: Event) {
+  return ["accepted", "unconfirmed", "cancelling", "cancel-unknown"].includes(
+    e.state,
+  );
+}
+
 export async function status(
   journal = defaultJournal,
   key?: string,
@@ -43,6 +81,7 @@ export async function status(
     throw new RotatorError("Cannot read journal");
   }
   const rows: Event[] = [];
+  const latest = new Map<string, Event>();
   for (const line of text.split("\n")) {
     if (!line) continue;
     try {
@@ -58,6 +97,8 @@ export async function status(
           (typeof e.orderId === "string" &&
             /^[A-Za-z0-9._:-]{1,128}$/.test(e.orderId)),
       );
+      check(follows(e, latest.get(e.key)));
+      latest.set(e.key, e);
       if (!key || key === e.key) rows.push(e);
     } catch {
       throw new RotatorError("Damaged journal. Reconcile before trading.");
@@ -110,6 +151,7 @@ export async function transaction<T>(
     const history = rows.filter((row) => row.key === key);
     const record: RecordEvent = async (state, leg, orderId) => {
       const row = { key, at: new Date().toISOString(), state, leg, orderId };
+      check(follows(row, history.at(-1)), "Invalid journal transition");
       rows.push(row);
       await replace(path, rows);
       history.push(row);

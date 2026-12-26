@@ -171,3 +171,13 @@ test("CLI refuses missing consent and warns before any live Hyperliquid action",
     if (args.length === 1) assert.match(p.stderr, /--live --confirm-live/);
   }
 });
+
+test("an order ID without a matching journal intent cannot authorize cancellation", async (t) => {
+  const { live, read, client, journal } = await setup(t);
+  const r = await runRotation(live, read, () => client);
+  await writeFile(journal, JSON.stringify(r.events[1]) + "\n");
+  await assert.rejects(
+    runCancel(live, () => client),
+    /Damaged/,
+  );
+});

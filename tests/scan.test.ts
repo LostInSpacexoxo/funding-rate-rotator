@@ -164,3 +164,20 @@ test("ten keyless SDKs normalize hours, percent APR, base OI and L2", async (t) 
     );
   }
 });
+
+test("malformed depth or an unavailable asset does not discard other markets", async (t) => {
+  const { sdk } = await loopback(t, (req) => {
+    if (
+      req.query.get("symbol") === "ETHUSDT" &&
+      req.path === "/v5/market/orderbook"
+    )
+      return by({ b: [], a: [] });
+    return responses[req.path];
+  });
+  const r = await collect(
+    { symbols: ["ETH", "BTC"], exchanges: ["bybit"] },
+    sdk,
+  );
+  assert.deepEqual(r.unavailable, [{ base: "ETH", exchange: "bybit" }]);
+  assert.equal(r.markets[0].base, "BTC");
+});

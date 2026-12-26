@@ -7,6 +7,7 @@ import { plan, limits, type Leg, type PlanOptions, type Plan } from "./plan.js";
 import { scan, type ScanOptions, type ScanResult } from "./scan.js";
 import {
   transaction,
+  cancellable,
   validKey,
   type Event,
   type RecordEvent,
@@ -152,13 +153,7 @@ export async function runCancel(
     key = o.idempotencyKey;
   return transaction<Result>(o.journal, key, async (events, record) => {
     const last = events.at(-1);
-    check(
-      last?.orderId &&
-        ["accepted", "unconfirmed", "cancelling", "cancel-unknown"].includes(
-          last.state,
-        ),
-      "No tracked cancellable order",
-    );
+    check(last?.orderId && cancellable(last), "No tracked cancellable order");
     const { leg, orderId } = last;
     const result = {
       events,
