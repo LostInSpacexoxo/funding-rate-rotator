@@ -18,11 +18,12 @@ export type Exchange = (typeof exchanges)[number];
 export const disclosure =
   "@siebly/hyperliquid-api attempts referral code SIEBLY and may request 0.1% builder-fee approval with a main wallet. Approved orders include the builder fee.";
 
+export class RotatorError extends Error {}
 export function check(
   ok: unknown,
   message = "Invalid market data",
 ): asserts ok {
-  if (!ok) throw new Error(message);
+  if (!ok) throw new RotatorError(message);
 }
 export function decimal(value: Value | undefined) {
   const n = new D(value!);
