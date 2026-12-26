@@ -50,7 +50,13 @@ export function trader(
             tif: mode === "ioc" ? "ioc" : "poc",
             reduce_only: reduceOnly,
           });
-          return receipt(r.id, r.finish_as === "filled" && same(r.left, "0"));
+          return receipt(
+            r.id,
+            r.finish_as === "filled" &&
+              same(r.left, "0") &&
+              r.size != null &&
+              new D(r.size).abs().eq(quantity),
+          );
         },
         async filled({ quantity }, order_id) {
           const r = await c.getFuturesOrder({ settle, order_id });
@@ -157,12 +163,13 @@ export function trader(
             ? receipt(status.filled.oid, same(status.filled.totalSz, quantity))
             : receipt(status.resting.oid);
         },
-        async filled(_, oid) {
+        async filled({ quantity }, oid) {
           const r = await c.getOrderStatus({ oid });
           return (
             r.status === "order" &&
             r.order.status === "filled" &&
-            String(r.order.order.oid) === oid
+            String(r.order.order.oid) === oid &&
+            same(r.order.order.origSz, quantity)
           );
         },
         async cancel(symbol, id) {
@@ -186,7 +193,7 @@ export function trader(
             reduceOnly,
           });
           check(["placed", "filled", "partiallyFilled"].includes(r.status));
-          return receipt(r.order_id, r.status === "filled");
+          return receipt(r.order_id);
         },
         async filled({ quantity }, id) {
           const { orders } = await c.getOrderStatus({ orderIds: [id] });

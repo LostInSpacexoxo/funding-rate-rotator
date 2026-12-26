@@ -41,6 +41,54 @@ const responses: Record<Exchange, unknown> = {
   bitget: { code: "00000", data: { orderId } },
 };
 
+const fills: Record<Exchange, unknown> = {
+  gateio: { id: 123, size: 1, left: 0, finish_as: "filled" },
+  kucoin: {
+    code: "200000",
+    data: { id: orderId, isActive: false, dealSize: 1 },
+  },
+  coinbase: rpc({ order_id: orderId, order_state: "filled", filled_amount: 1 }),
+  hyperliquid: {
+    status: "order",
+    order: { status: "filled", order: { oid: 123, origSz: "1" } },
+  },
+  kraken: {
+    result: "success",
+    orders: [{ order: { orderId, filled: 1 }, status: "FULLY_EXECUTED" }],
+  },
+  htx: {
+    status: "ok",
+    data: [{ order_id_str: orderId, status: 6, trade_volume: 1 }],
+  },
+  binance: { orderId, status: "FILLED", executedQty: "1" },
+  bybit: {
+    retCode: 0,
+    result: { list: [{ orderId, orderStatus: "Filled", cumExecQty: "1" }] },
+  },
+  okx: {
+    code: "0",
+    msg: "",
+    data: [{ ordId: orderId, state: "filled", accFillSz: "1" }],
+  },
+  bitget: {
+    code: "00000",
+    data: { orderId, state: "filled", baseVolume: "1" },
+  },
+};
+const cancellations: Record<Exchange, unknown> = {
+  ...responses,
+  gateio: { id: 123, finish_as: "cancelled" },
+  kucoin: { code: "200000", data: { cancelledOrderIds: [orderId] } },
+  coinbase: rpc({ order_id: orderId, order_state: "cancelled" }),
+  hyperliquid: {
+    status: "ok",
+    response: { type: "cancel", data: { statuses: ["success"] } },
+  },
+  kraken: { result: "success", cancelStatus: { status: "cancelled" } },
+  htx: { status: "ok", data: { successes: orderId } },
+  binance: { orderId, status: "CANCELED" },
+};
+
 function attribution(
   exchange: Exchange,
   { body, headers: h, query: q }: Request,
@@ -112,8 +160,10 @@ for (const exchange of exchanges)
         HYPERLIQUID_PRIVATE_KEY: "0x" + randomBytes(32).toString("hex"),
         HYPERLIQUID_ACCOUNT_ADDRESS: "0x" + randomBytes(20).toString("hex"),
       };
+      let response = responses[exchange];
       const { sdk, requests } = await loopback(t, ({ path, body }) => {
-        if (path === "/info") return hyper[body.type];
+        if (path === "/info" && body.type !== "orderStatus")
+          return hyper[body.type];
         if (body.action?.type === "setReferrer")
           return { status: "ok", response: { type: "default" } };
         if (body.method === "public/auth")
@@ -122,25 +172,31 @@ for (const exchange of exchanges)
             expires_in: 120,
             token_type: "bearer",
           });
-        return responses[exchange];
+        return response;
       });
       const client = trader(sdk, exchange, env);
+      const leg = {
+        symbol: symbols[exchange],
+        exchange,
+        quantity: "1",
+        baseSize: "1",
+        price: "100",
+        halfSpread: "0",
+        slippage: "0",
+        fee: "0",
+        vwap: "100",
+        slippageBps: "0",
+        side: "buy",
+        mode: "ioc",
+        reduceOnly: true,
+      } as const;
       for (const mode of ["ioc", "post-only"] as const) {
         const result = await client
           .submit({
-            symbol: symbols[exchange],
-            exchange,
-            side: mode === "ioc" ? "buy" : "sell",
+            ...leg,
             mode,
-            quantity: "1",
-            baseSize: "1",
-            price: "100",
+            side: mode === "ioc" ? "buy" : "sell",
             reduceOnly: mode === "ioc",
-            halfSpread: "0",
-            slippage: "0",
-            fee: "0",
-            vwap: "100",
-            slippageBps: "0",
           })
           .catch(() =>
             assert.fail(
@@ -173,5 +229,24 @@ for (const exchange of exchanges)
         );
         assert.match(disclosure, /SIEBLY.*0\.1% builder-fee approval/);
       }
+      response = fills[exchange];
+      assert.equal(
+        await client.filled(leg, orderId).catch(() => false),
+        true,
+        "full fill",
+      );
+      assert.equal(
+        await client
+          .filled({ ...leg, quantity: "2" }, orderId)
+          .catch(() => true),
+        false,
+        "partial fill",
+      );
+      response = cancellations[exchange];
+      assert.equal(
+        await client.cancel(leg.symbol, orderId).catch(() => false),
+        true,
+        "cancel",
+      );
     },
   );
